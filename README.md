@@ -1,13 +1,15 @@
 # 🌡️ REMKO SmartWeb — Home Assistant Integration
 
 [![HACS](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
-![Status](https://img.shields.io/badge/status-stable-green)
-![Version](https://img.shields.io/badge/version-v0.5.3-blue)
+![Status](https://img.shields.io/badge/status-beta-yellow)
+![Version](https://img.shields.io/badge/version-v0.5.4--beta.1-blue)
 
 Control and monitor your REMKO heat pump, air conditioner, or hot water device
 from Home Assistant — temperatures, operating modes, switches, and more. The
 REMKO Cloud is the default connection; compatible communication modules can
 optionally use local MQTT.
+
+> **Beta testing:** This prerelease contains the short-C0 control fix candidate for [issue #18](https://github.com/Christoph-87/remko-smartweb-ha/issues/18). MXW 204/524 firmware confirmation is still pending; verify every command with fresh device readback.
 
 > **Not affiliated with REMKO.** This is a community integration and may break if REMKO changes their backend.
 
