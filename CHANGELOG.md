@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- Allow existing generic AC SET commands from complete 17–21-byte C0 core status payloads that omit optional extension bytes; retain the existing command layout and checksums. This addresses a reproducible parser/builder mismatch consistent with issue #18; MXW 204/524 firmware confirmation is still required.
+- Reject truncated C0 core status without an index error, preserve long-frame behavior, and keep frost-protection activation rejected when its extension byte has not been observed.
+- Include protocol and payload length (not raw device data) when a SET frame cannot be built.
+
 ## v0.5.3
 - Fix adding another device when an existing SmartWeb account is available by keeping account selector options type-consistent.
 - Preserve the translated “Use new credentials” selector label for the active Home Assistant language.

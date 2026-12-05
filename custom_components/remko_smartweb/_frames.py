@@ -132,7 +132,12 @@ def _bool_from_str(val: str | None) -> bool | None:
 
 def _build_set_cmd_from_c0(payload: list[int], overrides: dict, beep: bool = False) -> str | None:
     """Build a SET frame by applying overrides on top of a C0 payload."""
-    if not payload or payload[0] != 0xC0 or len(payload) < 22:
+    # Core C0 status ends at the error byte (index 16). Older firmware may
+    # omit later feature bytes, including frost protection at index 21.
+    if not payload or payload[0] != 0xC0 or len(payload) < 17:
+        return None
+    if len(payload) <= 21 and overrides.get("frost_protection"):
+        # Do not enable an optional feature absent from this device's readback.
         return None
 
     b1 = payload[1] | 0x02
@@ -253,7 +258,7 @@ def _build_set_cmd_from_c0(payload: list[int], overrides: dict, beep: bool = Fal
     cmd[20] = 0x00
     frost_protection = overrides.get("frost_protection")
     if frost_protection is None:
-        cmd[21] = payload[21] & 0x80
+        cmd[21] = (payload[21] & 0x80) if len(payload) > 21 else 0x00
     elif frost_protection:
         cmd[21] = 0x80
     else:

@@ -3509,6 +3509,36 @@ class CoordinatorTests(unittest.TestCase):
         self.assertEqual(topic, "V04P27/0123456789ABCDEF/ESP")
         self.assertEqual(payload["CLIENT_ID"], "SMTACUARTTEST")
 
+    def test_cloud_climate_set_accepts_short_core_c0_payload(self):
+        from unittest.mock import patch
+
+        full = bytes.fromhex("c001453c7f7f00300000005d5300000000000000000099")
+        for size in range(17, 22):
+            with self.subTest(payload_length=size):
+                client = RemkoSmartWebClient.__new__(RemkoSmartWebClient)
+                client.device_name = "Synthetic generic AC"
+                client.topic = "V04P27/0123456789ABCDEF"
+                client.profile = ClimateDeviceProfile()
+                client._beep = False
+                client._last_payload = None
+                client._last_status = None
+                client._local_mqtt_host = None
+                client._ensure_login = lambda: None
+                client._ensure_device = lambda: None
+                client._ensure_mqtt = lambda: None
+                client._read_status_c0 = lambda retries=1: {"_payload": full[:size]}
+                client.read_status = lambda: {"power": "OFF", "mode": "heat", "setpoint": 24.5}
+                client._mqtt = FakeMqtt()
+                with patch("custom_components.remko_smartweb.client.time.sleep"):
+                    client.set_values({"power": False, "mode": "heat", "setpoint": 24.5})
+                self.assertEqual(len(client._mqtt.published), 1)
+                topic, payload = client._mqtt.published[0]
+                self.assertEqual(topic, "V04P27/0123456789ABCDEF/ESP")
+                packet = bytes.fromhex(payload["Tx"])
+                self.assertEqual(packet[11] & 1, 0)
+                self.assertEqual(packet[12] >> 5, 4)
+                self.assertEqual(packet[12] & 0x1F, 0x18)
+
     def test_cloud_climate_set_publishes_esp_immediately(self):
         client = RemkoSmartWebClient.__new__(RemkoSmartWebClient)
         client.device_name = "MXW"

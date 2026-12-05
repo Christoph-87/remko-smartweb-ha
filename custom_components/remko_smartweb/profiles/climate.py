@@ -226,7 +226,10 @@ class ClimateDeviceProfile(SmartWebDeviceProfile):
         if data[0] != 0xAA:
             return None
         payload = data[10:-2]
-        if not payload or payload[0] != 0xC0:
+        # Index 16 (error code) is the last required core status byte.
+        # Reject truncated core frames before accessing their fields; later
+        # feature bytes such as frost protection are optional.
+        if len(payload) < 17 or payload[0] != 0xC0:
             return None
 
         pwr = (payload[1] & 0x01) > 0
