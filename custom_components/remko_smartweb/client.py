@@ -2148,7 +2148,10 @@ class RemkoSmartWebClient:
             raise UnsupportedPayload(f"No C0 payload (status read failed: {last_err})")
         tx = _build_set_cmd_from_c0(payload, overrides, beep=self._beep)
         if not tx:
-            raise UnsupportedPayload("Failed to build SET frame")
+            raise UnsupportedPayload(
+                "Failed to build SET frame "
+                f"(protocol={protocol_name or 'unknown'}, C0 payload length={len(payload)})"
+            )
         _LOGGER.debug(
             "REMKO SmartWeb SET frame: device=%r overrides=%s c0_payload=%s tx=%s",
             self.device_name, overrides, bytes(payload).hex(), tx,

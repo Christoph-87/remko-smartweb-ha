@@ -31,6 +31,7 @@ sys.modules.setdefault("requests", requests)
 
 from custom_components.remko_smartweb.api import (
     _build_ac_uart_set_cmds,
+    _build_set_cmd_from_c0,
     _build_kwt_set_cmd,
     _build_lte_set_cmd,
     _build_modbus_read_cmd,
@@ -362,6 +363,69 @@ class ProfileParsingTests(unittest.TestCase):
         self.assertEqual(_build_wpm_set_cmd("1352", "002D"), "0110019F000102002D6B22")
         self.assertEqual(_build_wpm_set_cmd("2179", "0028"), "011001A00001020028AE2E")
         self.assertIsNone(_build_wpm_set_cmd("9999", "01"))
+
+    @staticmethod
+    def _c0_frame(payload):
+        from custom_components.remko_smartweb._frames import _crc8, _checksum
+
+        packet = [0xAA, 0, 0xAC, 0, 0, 0, 0, 0, 3, 3, *payload]
+        packet.append(_crc8(payload))
+        packet[1] = len(packet)
+        packet.append(_checksum(packet))
+        return bytes(packet).hex()
+
+    def test_short_c0_core_status_can_build_basic_set_frames(self):
+        from custom_components.remko_smartweb._frames import _crc8, _checksum
+
+        full = bytes.fromhex("c001453c7f7f00300000005d5300000000000000000099")
+        for size in range(17, 22):
+            for overrides in ({"power": False}, {"setpoint": 24.5}, {"mode": "heat"}):
+                with self.subTest(size=size, overrides=overrides):
+                    status = ClimateDeviceProfile().parse_c0_status(self._c0_frame(full[:size]))
+                    self.assertIsNotNone(status)
+                    before = list(status["_payload"])
+                    tx = _build_set_cmd_from_c0(status["_payload"], overrides)
+                    self.assertIsNotNone(tx)
+                    packet = bytes.fromhex(tx)
+                    self.assertEqual(len(packet), 37)
+                    self.assertEqual(packet[1], len(packet) - 1)
+                    self.assertEqual(packet[-2], _crc8(list(packet[10:-2])))
+                    self.assertEqual(packet[-1], _checksum(list(packet[:-1])))
+                    self.assertEqual(packet[10], 0x40)
+                    self.assertEqual(packet[13], 60)  # Existing fan setting preserved.
+                    self.assertEqual(packet[31], 0)  # No optional frost byte in readback.
+                    self.assertEqual(status["_payload"], before)
+                    if "power" in overrides:
+                        self.assertEqual(packet[11] & 1, 0)
+                    if "setpoint" in overrides:
+                        self.assertEqual(packet[12] & 0x1F, 0x18)
+                    if "mode" in overrides:
+                        self.assertEqual(packet[12] >> 5, 4)
+
+    def test_c0_rejects_missing_core_bytes_without_index_error(self):
+        full = bytes.fromhex("c001453c7f7f00300000005d5300000000000000000099")
+        for size in range(17):
+            with self.subTest(size=size):
+                self.assertIsNone(ClimateDeviceProfile().parse_c0_status(self._c0_frame(full[:size])))
+                self.assertIsNone(_build_set_cmd_from_c0(full[:size], {"power": True}))
+
+    def test_c0_set_preserves_existing_long_frame_bytes(self):
+        full = bytes.fromhex("c001453c7f7f00300000005d5300000000000000000099")
+        self.assertEqual(
+            _build_set_cmd_from_c0(full, {"power": True, "mode": "cool", "setpoint": 21}),
+            "AA24AC000000000003024003453C7F7F003000000000000000000000000000000000004EEB",
+        )
+
+    def test_short_c0_does_not_enable_unobserved_frost_extension(self):
+        full = bytes.fromhex("c001453c7f7f00300000005d5300000000000000000099")
+        self.assertIsNone(_build_set_cmd_from_c0(full[:17], {"frost_protection": True}))
+        self.assertIsNotNone(_build_set_cmd_from_c0(full[:17], {"frost_protection": False}))
+        extended = bytearray(full)
+        extended[21] = 0x80
+        packet = bytes.fromhex(_build_set_cmd_from_c0(extended, {"power": True}))
+        self.assertEqual(packet[31], 0x80)
+        packet = bytes.fromhex(_build_set_cmd_from_c0(extended, {"frost_protection": False}))
+        self.assertEqual(packet[31], 0)
 
     def test_climate_c0_status_parses_core_fields(self):
         status = ClimateDeviceProfile().parse_c0_status(CLIMATE_C0_RX)
